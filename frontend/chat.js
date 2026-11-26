@@ -7,11 +7,28 @@ const chatForm = document.querySelector("#chat-form");
 const chatInput = document.querySelector("#chat-input");
 const chatSend = document.querySelector("#chat-send");
 const chatNotice = document.querySelector("#chat-notice");
+const chatMenuTrigger = document.querySelector("#chat-menu-trigger");
+const chatMenu = document.querySelector("#chat-menu");
+const chatReportAction = document.querySelector("#chat-report-action");
+const chatBlockAction = document.querySelector("#chat-block-action");
+const chatReportSection = document.querySelector("#chat-report-section");
+const chatReportForm = document.querySelector("#chat-report-form");
+const chatReportUser = document.querySelector("#chat-report-user");
+const chatReportReason = document.querySelector("#chat-report-reason");
+const chatReportDetails = document.querySelector("#chat-report-details");
+const chatReportNotice = document.querySelector("#chat-report-notice");
+const chatReportSubmit = document.querySelector("#chat-report-submit");
 
 let contacts = [];
 let activeContact = null;
 let activeConversationId = null;
 let currentUserId = null;
+let blockedContactIds = new Set();
+try {
+  blockedContactIds = new Set(JSON.parse(localStorage.getItem("gymbuddy:blocked-users") || "[]"));
+} catch (error) {
+  console.warn("Saved blocked-user list could not be read.", error);
+}
 
 const socket = io();
 
@@ -206,6 +223,9 @@ async function selectContact(contact) {
 
     chatTitle.textContent = activeContact.name || "GymBuddy Member";
     chatSubtitle.textContent = "Connected GymBuddy";
+    chatMenuTrigger.disabled = false;
+    chatMenu.classList.add("hidden");
+    chatMenuTrigger.setAttribute("aria-expanded", "false");
     showNotice("Opening conversation...");
 
     chatInput.disabled = true;
@@ -294,7 +314,7 @@ async function loadChatPage() {
     ]);
 
     contacts = Array.isArray(connectionsResult.data)
-      ? connectionsResult.data.filter((item) => item.user?.id)
+      ? connectionsResult.data.filter((item) => item.user?.id && !blockedContactIds.has(item.user.id))
       : [];
 
     const conversations = Array.isArray(conversationsResult.data)
@@ -314,6 +334,8 @@ contact.unreadCount = conversation?.unreadCount || 0;
     });
 
     renderContacts();
+    chatMenuTrigger.disabled = true;
+    chatReportSection.classList.add("hidden");
 
     if (contacts.length === 0) {
       showNotice("Connect with a buddy before starting a chat.");
@@ -393,3 +415,98 @@ socket.on("message:new", (message) => {
 });
 
 loadChatPage();
+
+
+// Chat safety actions: report and block are available from the three-dot menu.
+chatMenuTrigger.addEventListener("click", () => {
+  if (!activeContact) return;
+  const isOpen = !chatMenu.classList.contains("hidden");
+  chatMenu.classList.toggle("hidden", isOpen);
+  chatMenuTrigger.setAttribute("aria-expanded", String(!isOpen));
+});
+
+document.addEventListener("click", (event) => {
+  if (!event.target.closest(".chat-actions")) {
+    chatMenu.classList.add("hidden");
+    chatMenuTrigger.setAttribute("aria-expanded", "false");
+  }
+});
+
+chatReportAction.addEventListener("click", () => {
+  if (!activeContact) return;
+  chatMenu.classList.add("hidden");
+  chatMenuTrigger.setAttribute("aria-expanded", "false");
+  chatReportForm.reset();
+  chatReportNotice.textContent = "";
+  chatReportUser.textContent = `Reporting: ${activeContact.name || "GymBuddy Member"}`;
+  chatReportSection.classList.remove("hidden");
+  chatReportSection.scrollIntoView({ behavior: "smooth", block: "center" });
+});
+
+ document.querySelector("#chat-report-cancel").addEventListener("click", () => {
+  chatReportForm.reset();
+  chatReportNotice.textContent = "";
+  chatReportSection.classList.add("hidden");
+});
+
+chatReportForm.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  if (!activeContact) return;
+  try {
+    chatReportSubmit.disabled = true;
+    chatReportSubmit.textContent = "Submitting...";
+    await apiRequest("/api/reports", {
+      method: "POST",
+      body: JSON.stringify({
+        reportedUser: activeContact.id,
+        reason: chatReportReason.value,
+        details: chatReportDetails.value.trim(),
+      }),
+    });
+    chatReportNotice.textContent = "Report submitted successfully. Our team will review it.";
+    chatReportForm.reset();
+  } catch (error) {
+    chatReportNotice.textContent = error.message || "Unable to submit report.";
+  } finally {
+    chatReportSubmit.disabled = false;
+    chatReportSubmit.textContent = "Submit report";
+  }
+});
+
+chatBlockAction.addEventListener("click", async () => {
+  if (!activeContact) return;
+  const buddyName = activeContact.name || "this user";
+  const confirmed = window.confirm(`Block ${buddyName}? You will no longer be able to chat or connect with this user.`);
+  if (!confirmed) return;
+  try {
+    chatBlockAction.disabled = true;
+    await apiRequest(`/api/users/${encodeURIComponent(activeContact.id)}/block`, { method: "POST" });
+    if (activeConversationId) {
+      socket.emit("conversation:leave", { conversationId: activeConversationId });
+    }
+    blockedContactIds.add(activeContact.id);
+    localStorage.setItem("gymbuddy:blocked-users", JSON.stringify([...blockedContactIds]));
+    contacts = contacts.filter((contact) => contact.user.id !== activeContact.id);
+    activeContact = null;
+    activeConversationId = null;
+    messagesContainer.replaceChildren();
+    const empty = document.createElement("p");
+    empty.className = "muted";
+    empty.id = "chat-empty";
+    empty.textContent = "This conversation is no longer available.";
+    messagesContainer.appendChild(empty);
+    chatTitle.textContent = "Select a buddy";
+    chatSubtitle.textContent = "Choose a connected buddy to start chatting.";
+    chatInput.disabled = true;
+    chatSend.disabled = true;
+    chatMenuTrigger.disabled = true;
+    chatMenu.classList.add("hidden");
+    chatReportSection.classList.add("hidden");
+    renderContacts();
+    showNotice(`${buddyName} has been blocked.`);
+  } catch (error) {
+    showNotice(error.message || "Unable to block this user.");
+  } finally {
+    chatBlockAction.disabled = false;
+  }
+});

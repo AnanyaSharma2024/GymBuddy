@@ -2,23 +2,18 @@
 // ============================================================================
 // GYMBUDDY - FIND BUDDIES
 // Loads real buddy recommendations and sends buddy requests.
+// Supports search, city, fitness goal and experience level filters.
 // ============================================================================
 
 const buddyGrid = document.querySelector("#buddy-grid");
 const buddySearch = document.querySelector("#buddy-search");
 const buddyFilter = document.querySelector("#buddy-filter");
+const buddyCityFilter = document.querySelector("#buddy-city-filter");
+const buddyExperienceFilter = document.querySelector("#buddy-experience-filter");
 const buddyCount = document.querySelector("#buddy-count");
 const buddyEmpty = document.querySelector("#buddy-empty");
 const buddyMessage = document.querySelector("#buddy-message");
-const reportFormSection = document.querySelector("#report-form-section");
-const reportUserForm = document.querySelector("#report-user-form");
-const reportUserName = document.querySelector("#report-user-name");
-const reportReason = document.querySelector("#report-reason");
-const reportDetails = document.querySelector("#report-details");
-const reportMessage = document.querySelector("#report-message");
-const cancelReportButton = document.querySelector("#cancel-report");
 
-let selectedReportedUser = null;
 let buddies = [];
 
 const goalLabels = {
@@ -86,7 +81,8 @@ function createBuddyCard(user) {
   const details = [
     goalLabels[user.fitnessGoal] || "Fitness Goal Not Set",
     user.experienceLevel
-      ? user.experienceLevel.charAt(0).toUpperCase() + user.experienceLevel.slice(1)
+      ? user.experienceLevel.charAt(0).toUpperCase() +
+        user.experienceLevel.slice(1)
       : null,
     timeLabels[user.preferredWorkoutTime] || null,
   ].filter(Boolean);
@@ -120,21 +116,6 @@ function createBuddyCard(user) {
   });
 
   actions.appendChild(requestButton);
-  const reportButton = document.createElement("button");
-reportButton.className = "btn btn-outline";
-reportButton.type = "button";
-reportButton.textContent = "Report User";
-
-reportButton.addEventListener("click", () => {
-  selectedReportedUser = user.id;
-  reportUserName.textContent = `Reporting: ${user.name || "GymBuddy Member"}`;
-  reportMessage.textContent = "";
-  reportUserForm.reset();
-  reportFormSection.classList.remove("hidden");
-  reportFormSection.scrollIntoView({ behavior: "smooth", block: "center" });
-});
-
-actions.appendChild(reportButton);
 
   card.append(top, tag, tags, bio, compatibility, actions);
 
@@ -144,12 +125,16 @@ actions.appendChild(reportButton);
 function renderBuddies() {
   const searchTerm = buddySearch.value.trim().toLowerCase();
   const selectedGoal = buddyFilter.value;
+  const selectedCity = buddyCityFilter.value;
+  const selectedExperience = buddyExperienceFilter.value;
 
   const filtered = buddies.filter((user) => {
     const searchableText = [
       user.name,
       user.city,
-      user.gym,
+      user.gym && typeof user.gym === "object"
+        ? user.gym.name
+        : user.gym,
       user.fitnessGoal,
       user.experienceLevel,
       user.preferredWorkoutTime,
@@ -164,7 +149,22 @@ function renderBuddies() {
     const matchesGoal =
       selectedGoal === "all" || user.fitnessGoal === selectedGoal;
 
-    return matchesSearch && matchesGoal;
+    const city = (user.city || "").trim().toLowerCase();
+
+    const matchesCity =
+      selectedCity === "all" ||
+      city === selectedCity.toLowerCase();
+
+    const matchesExperience =
+      selectedExperience === "all" ||
+      (user.experienceLevel || "").toLowerCase() === selectedExperience;
+
+    return (
+      matchesSearch &&
+      matchesGoal &&
+      matchesCity &&
+      matchesExperience
+    );
   });
 
   buddyGrid.replaceChildren();
@@ -200,6 +200,7 @@ async function loadBuddies() {
 
     buddies = Array.isArray(result.data) ? result.data : [];
 
+    loadBuddyFilterOptions();
     renderBuddies();
 
     if (buddies.length === 0) {
@@ -221,10 +222,13 @@ async function sendBuddyRequest(userId, button) {
     button.disabled = true;
     button.textContent = "Sending...";
 
-    const response = await fetch(`/api/buddies/requests/${encodeURIComponent(userId)}`, {
-      method: "POST",
-      credentials: "same-origin",
-    });
+    const response = await fetch(
+      `/api/buddies/requests/${encodeURIComponent(userId)}`,
+      {
+        method: "POST",
+        credentials: "same-origin",
+      }
+    );
 
     const result = await response.json();
 
@@ -242,71 +246,27 @@ async function sendBuddyRequest(userId, button) {
   }
 }
 
+function loadBuddyFilterOptions() {
+  const cities = [
+    ...new Set(
+      buddies
+        .map((user) => (user.city || "").trim())
+        .filter(Boolean)
+    ),
+  ].sort((a, b) => a.localeCompare(b));
+
+  buddyCityFilter.replaceChildren(
+    new Option("All Cities", "all")
+  );
+
+  cities.forEach((city) => {
+    buddyCityFilter.add(new Option(city, city));
+  });
+}
+
 buddySearch.addEventListener("input", renderBuddies);
 buddyFilter.addEventListener("change", renderBuddies);
+buddyCityFilter.addEventListener("change", renderBuddies);
+buddyExperienceFilter.addEventListener("change", renderBuddies);
 
 loadBuddies();
-// ============================================================================
-// REPORT USER
-// ============================================================================
-
-const submitReportButton = document.querySelector("#submit-report");
-
-cancelReportButton.addEventListener("click", () => {
-  reportUserForm.reset();
-  reportMessage.textContent = "";
-  selectedReportedUser = null;
-  reportFormSection.classList.add("hidden");
-});
-
-reportUserForm.addEventListener("submit", async (event) => {
-  event.preventDefault();
-
-  if (!selectedReportedUser) {
-    reportMessage.textContent = "Please select a user to report.";
-    return;
-  }
-
-  try {
-    submitReportButton.disabled = true;
-    submitReportButton.textContent = "Submitting...";
-    reportMessage.textContent = "";
-
-    const response = await fetch("/api/reports", {
-      method: "POST",
-      credentials: "same-origin",
-      headers: {
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        reportedUser: selectedReportedUser,
-        reason: reportReason.value,
-        details: reportDetails.value.trim(),
-      }),
-    });
-
-    if (response.status === 401) {
-      window.location.replace("/login.html");
-      return;
-    }
-
-    const result = await response.json();
-
-    if (!response.ok || !result.success) {
-      throw new Error(result.message || "Unable to submit report.");
-    }
-
-    reportMessage.textContent =
-      "Report submitted successfully. Our team will review it.";
-
-    reportUserForm.reset();
-    selectedReportedUser = null;
-  } catch (error) {
-    console.error("Report submission error:", error);
-    reportMessage.textContent =
-      error.message || "Unable to submit report. Please try again.";
-  } finally {
-    submitReportButton.disabled = false;
-    submitReportButton.textContent = "Submit Report";
-  }
-});

@@ -913,3 +913,17 @@ h2 {
 html.auth-pending body {
   visibility: hidden;
 }
+
+/* Chat conversation safety menu */
+.chat-head-row { display: flex; align-items: center; justify-content: space-between; gap: 14px; }
+.chat-actions { position: relative; }
+.chat-menu-trigger { width: 38px; height: 38px; border: 1px solid var(--border); border-radius: 10px; background: #111812; color: var(--text); font-size: 25px; line-height: 1; cursor: pointer; }
+.chat-menu-trigger:disabled { opacity: .45; cursor: not-allowed; }
+.chat-menu { position: absolute; z-index: 20; right: 0; top: 44px; width: 165px; padding: 6px; border: 1px solid var(--border); border-radius: 12px; background: #111812; box-shadow: 0 12px 30px rgba(0,0,0,.35); }
+.chat-menu button { display: block; width: 100%; padding: 10px 12px; border: 0; border-radius: 8px; background: transparent; color: var(--text); text-align: left; cursor: pointer; }
+.chat-menu button:hover { background: #20291e; }
+.chat-menu .danger-action { color: #ff8585; }
+.report-dialog { max-width: 620px; margin: 24px auto; }
+.report-dialog .card { display: grid; gap: 12px; }
+.report-dialog textarea { min-height: 90px; padding: 12px; border: 1px solid var(--border); border-radius: 10px; background: #0b100c; color: var(--text); font: inherit; }
+@media (max-width: 640px) { .chat-head-row { align-items: flex-start; } }

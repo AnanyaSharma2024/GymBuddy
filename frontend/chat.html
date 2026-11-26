@@ -47,10 +47,19 @@
           </aside>
 
           <div class="chat-window">
-            <div class="chat-head">
-              <strong id="chat-title">Select a buddy</strong>
-              <div class="muted" id="chat-subtitle" style="font-size: 12px">
-                Choose a connected buddy to start chatting.
+            <div class="chat-head chat-head-row">
+              <div>
+                <strong id="chat-title">Select a buddy</strong>
+                <div class="muted" id="chat-subtitle" style="font-size: 12px">
+                  Choose a connected buddy to start chatting.
+                </div>
+              </div>
+              <div class="chat-actions">
+                <button class="chat-menu-trigger" id="chat-menu-trigger" type="button" aria-label="Chat options" aria-haspopup="true" aria-expanded="false">⋮</button>
+                <div class="chat-menu hidden" id="chat-menu" role="menu">
+                  <button type="button" id="chat-report-action" role="menuitem">Report user</button>
+                  <button type="button" id="chat-block-action" role="menuitem" class="danger-action">Block user</button>
+                </div>
               </div>
             </div>
 
@@ -83,6 +92,29 @@
 
             <p class="notice" id="chat-notice" aria-live="polite"></p>
           </div>
+        </section>
+
+        <section class="report-dialog hidden" id="chat-report-section" aria-labelledby="chat-report-title">
+          <form class="card" id="chat-report-form">
+            <h2 id="chat-report-title">Report user</h2>
+            <p class="muted" id="chat-report-user"></p>
+            <label for="chat-report-reason">Reason</label>
+            <select id="chat-report-reason" required>
+              <option value="">Select a reason</option>
+              <option value="harassment">Harassment</option>
+              <option value="spam">Spam</option>
+              <option value="fake_profile">Fake profile</option>
+              <option value="inappropriate_behavior">Inappropriate behavior</option>
+              <option value="other">Other</option>
+            </select>
+            <label for="chat-report-details">Additional details (optional)</label>
+            <textarea id="chat-report-details" maxlength="1000" placeholder="Describe the issue..."></textarea>
+            <div class="card-actions">
+              <button class="btn btn-primary" id="chat-report-submit" type="submit">Submit report</button>
+              <button class="btn btn-outline" id="chat-report-cancel" type="button">Cancel</button>
+            </div>
+            <p class="notice" id="chat-report-notice" aria-live="polite"></p>
+          </form>
         </section>
       </div>
     </main>
